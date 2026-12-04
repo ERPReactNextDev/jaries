@@ -18,6 +18,7 @@ import {
 } from "@/lib/firestore/client";
 import { getSession } from "@/lib/session";
 import crypto from "crypto";
+import { PRODUCT_WEBSITE_OPTIONS } from "@/lib/product-websites";
 
 export const dynamic = "force-dynamic";
 
@@ -48,8 +49,28 @@ async function handleRequest(req: NextRequest) {
     switch (action) {
       case "generate": {
         const body = await req.json();
-        const { name, description, permissions = ["products:read"] } = body;
+        const {
+          name,
+          description,
+          permissions = ["products:read"],
+          allowedWebsites = [],
+        } = body;
         if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
+        if (
+          !Array.isArray(allowedWebsites) ||
+          allowedWebsites.some(
+            (website) =>
+              typeof website !== "string" ||
+              !PRODUCT_WEBSITE_OPTIONS.includes(
+                website as (typeof PRODUCT_WEBSITE_OPTIONS)[number],
+              ),
+          )
+        ) {
+          return NextResponse.json(
+            { error: "One or more targeted websites are invalid" },
+            { status: 400 },
+          );
+        }
 
         const apiKey = generateApiKey();
         const hashedKey = hashApiKey(apiKey);
@@ -59,6 +80,7 @@ async function handleRequest(req: NextRequest) {
           name,
           description: description || "",
           permissions,
+          allowedWebsites: [...new Set(allowedWebsites)],
           isActive: true,
           createdAt: Timestamp.now(),
           createdBy: session.uid,
@@ -75,6 +97,7 @@ async function handleRequest(req: NextRequest) {
               name: keyData.name,
               description: keyData.description,
               permissions: keyData.permissions,
+              allowedWebsites: keyData.allowedWebsites,
               isActive: keyData.isActive,
               createdAt: keyData.createdAt.toDate().toISOString(),
               createdBy: keyData.createdBy,
@@ -91,6 +114,7 @@ async function handleRequest(req: NextRequest) {
           name: string;
           description: string;
           permissions: string[];
+          allowedWebsites: string[];
           isActive: boolean;
           createdAt: string | null;
           createdBy: string;
@@ -121,6 +145,12 @@ async function handleRequest(req: NextRequest) {
                 name: data.name,
                 description: data.description,
                 permissions: data.permissions,
+                allowedWebsites: Array.isArray(data.allowedWebsites)
+                  ? data.allowedWebsites.filter(
+                      (website: unknown): website is string =>
+                        typeof website === "string",
+                    )
+                  : [],
                 isActive: data.isActive,
                 createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
                 createdBy: data.createdBy,

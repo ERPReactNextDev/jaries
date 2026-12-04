@@ -52,6 +52,10 @@ import {
 } from "@/components/ui/breadcrumb";
 import { toast } from "sonner";
 import { logAuditEvent } from "@/lib/logger";
+import {
+  BLOG_WEBSITE_OPTIONS,
+  matchesBlogWebsite,
+} from "@/lib/blog-websites";
 
 import BlogCreator, { BlogPayload } from "./BlogCreator";
 
@@ -59,9 +63,7 @@ const ITEMS_PER_PAGE = 5;
 
 const WEBSITE_FILTER_OPTIONS = [
   { label: "All Websites", value: "all" },
-  { label: "Disruptive Solutions Inc", value: "disruptivesolutionsinc" },
-  { label: "Ecoshift Corporation", value: "ecoshiftcorporation" },
-  { label: "VAH", value: "VAH" },
+  ...BLOG_WEBSITE_OPTIONS,
 ];
 
 export default function BlogManager() {
@@ -87,7 +89,9 @@ export default function BlogManager() {
   const filteredBlogs =
     websiteFilter === "all"
       ? blogs
-      : blogs.filter((b) => b.website === websiteFilter);
+      : blogs.filter((blog) =>
+          matchesBlogWebsite(blog.website, websiteFilter),
+        );
 
   const totalPages = Math.max(
     1,
@@ -117,7 +121,18 @@ export default function BlogManager() {
     payload: BlogPayload,
     editingId: string | null,
   ) => {
-    const base = { ...payload, updatedAt: serverTimestamp() };
+    const existingBlog = editingId
+      ? blogs.find((blog) => blog.id === editingId)
+      : null;
+    const publishedAt =
+      payload.status === "Published"
+        ? existingBlog?.publishedAt ?? serverTimestamp()
+        : existingBlog?.publishedAt;
+    const base = {
+      ...payload,
+      ...(publishedAt ? { publishedAt } : {}),
+      updatedAt: serverTimestamp(),
+    };
     if (editingId) {
       await updateDoc(doc(db, "blogs", editingId), base);
       await logAuditEvent({
@@ -204,7 +219,7 @@ export default function BlogManager() {
   const renderTableMode = () => (
     <>
       {/* Filter bar */}
-      <div className="bg-white border border-foreground/10 px-3 py-3 sm:px-6 sm:py-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:flex sm:gap-4">
+      <div className="bg-background border border-foreground/10 px-3 py-3 sm:px-6 sm:py-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:flex sm:gap-4">
         <Filter size={14} className="opacity-30 shrink-0" />
         <span className="text-[10px] font-bold uppercase tracking-widest opacity-40 shrink-0">
           Filter by Website
@@ -233,14 +248,14 @@ export default function BlogManager() {
         )}
         <Button
           onClick={handleCreateNew}
-          className="col-span-2 ml-0 h-9 w-full rounded-none bg-black px-6 text-[10px] font-bold uppercase tracking-widest transition-all hover:bg-[#d11a2a] sm:col-span-1 sm:ml-auto sm:h-8 sm:w-auto"
+          className="col-span-2 ml-0 h-9 w-full rounded-none bg-black px-6 text-[10px] font-bold uppercase tracking-widest transition-all hover:bg-[#d11a2a] dark:bg-white dark:text-black sm:col-span-1 sm:ml-auto sm:h-8 sm:w-auto"
         >
           <Plus className="mr-2 h-3.5 w-3.5" /> New Story
         </Button>
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-foreground/10 border-t-0 overflow-hidden">
+      <div className="bg-background border border-foreground/10 border-t-0 overflow-hidden">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 opacity-20">
             <Loader2 className="animate-spin h-8 w-8 mb-2" />
@@ -263,7 +278,7 @@ export default function BlogManager() {
                 {paginatedBlogs.map((blog) => (
                   <tr
                     key={blog.id}
-                    className="hover:bg-gray-50/50 transition-colors group"
+                    className="hover:bg-muted/50 transition-colors group"
                   >
                     <td className="px-6 py-5">
                       <div className="w-20 h-14 overflow-hidden border border-foreground/5">
@@ -304,7 +319,7 @@ export default function BlogManager() {
                           variant="ghost"
                           size="icon"
                           onClick={() => handleEdit(blog)}
-                          className="h-8 w-8 rounded-none opacity-0 group-hover:opacity-100 transition-all hover:bg-black hover:text-white"
+                          className="h-8 w-8 rounded-none opacity-0 group-hover:opacity-100 transition-all hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black"
                         >
                           <Pencil size={12} />
                         </Button>
@@ -369,9 +384,9 @@ export default function BlogManager() {
     <TooltipProvider delayDuration={0}>
       <SidebarProvider>
         <AppSidebar />
-        <SidebarInset className="bg-white">
+        <SidebarInset className="bg-background">
           {/* Top header */}
-          <header className="flex h-16 shrink-0 items-center border-b bg-white px-6">
+          <header className="flex h-16 shrink-0 items-center border-b bg-background px-6">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mx-3 h-4" />
             <Breadcrumb>

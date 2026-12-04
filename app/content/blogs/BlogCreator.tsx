@@ -48,6 +48,10 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  BLOG_WEBSITE_OPTIONS,
+  resolveBlogWebsite,
+} from "@/lib/blog-websites";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -102,12 +106,6 @@ const CATEGORY_OPTIONS = [
   "Case Study",
 ];
 const STATUS_OPTIONS = ["Published", "Draft"];
-const WEBSITE_OPTIONS = [
-  { label: "Disruptive Solutions Inc", value: "disruptivesolutionsinc" },
-  { label: "Ecoshift Corporation", value: "ecoshiftcorporation" },
-  { label: "VAH", value: "VAH" },
-];
-
 const COLORS = [
   "#000000",
   "#d11a2a",
@@ -182,7 +180,7 @@ const RichTextEditor = ({
 
   if (!mounted || !editor) {
     return (
-      <div className="border border-foreground/10 overflow-hidden bg-white p-4 min-h-[150px] flex items-center justify-center">
+      <div className="border border-foreground/10 overflow-hidden bg-background p-4 min-h-[150px] flex items-center justify-center">
         <Loader2 className="animate-spin opacity-20" size={20} />
       </div>
     );
@@ -206,16 +204,16 @@ const RichTextEditor = ({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`h-7 w-7 p-0 rounded-none ${active ? "bg-white text-[#d11a2a]" : "text-foreground/40 hover:text-foreground"}`}
+      className={`h-7 w-7 p-0 rounded-none ${active ? "bg-background text-[#d11a2a]" : "text-foreground/40 hover:text-foreground"}`}
     >
       {children}
     </Button>
   );
 
   return (
-    <div className="border border-foreground/10 overflow-hidden bg-white">
+    <div className="border border-foreground/10 overflow-hidden bg-background">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-0.5 p-1.5 border-b border-foreground/10 bg-gray-50/50">
+      <div className="flex flex-wrap items-center gap-0.5 p-1.5 border-b border-foreground/10 bg-muted/50">
         <ToolBtn
           active={editor.isActive("bold")}
           onClick={() => editor.chain().focus().toggleBold().run()}
@@ -290,7 +288,7 @@ const RichTextEditor = ({
             <Type size={12} />
           </ToolBtn>
           {showFontPicker && (
-            <div className="absolute top-full left-0 mt-1 bg-white border border-foreground/10 shadow-xl z-50 w-44 max-h-52 overflow-y-auto">
+            <div className="absolute top-full left-0 mt-1 bg-popover text-popover-foreground border border-foreground/10 shadow-xl z-50 w-44 max-h-52 overflow-y-auto">
               {FONTS.map((font) => (
                 <button
                   key={font.value}
@@ -301,7 +299,7 @@ const RichTextEditor = ({
                       : editor.chain().focus().unsetFontFamily().run();
                     setShowFontPicker(false);
                   }}
-                  className="w-full px-4 py-2 text-left text-[11px] hover:bg-gray-50 transition-colors"
+                  className="w-full px-4 py-2 text-left text-[11px] hover:bg-muted transition-colors"
                   style={{ fontFamily: font.value || "inherit" }}
                 >
                   {font.name}
@@ -322,7 +320,7 @@ const RichTextEditor = ({
             <Palette size={12} />
           </ToolBtn>
           {showColorPicker && (
-            <div className="absolute top-full left-0 mt-1 bg-white border border-foreground/10 shadow-xl p-2 z-50">
+            <div className="absolute top-full left-0 mt-1 bg-popover text-popover-foreground border border-foreground/10 shadow-xl p-2 z-50">
               <div className="grid grid-cols-3 gap-1.5">
                 {COLORS.map((color) => (
                   <button
@@ -383,6 +381,11 @@ const RichTextEditor = ({
       <style jsx global>{`
         .ProseMirror {
           outline: none;
+        }
+        .dark .ProseMirror [style*="color: rgb(0, 0, 0)"],
+        .dark .ProseMirror [style*="color: rgb(0,0,0)"],
+        .dark .ProseMirror [style*="color: #000"] {
+          color: var(--foreground) !important;
         }
         .ProseMirror h1 {
           font-size: 2em;
@@ -457,12 +460,6 @@ export default function BlogCreator({
 }: BlogCreatorProps) {
   const editingId = initialData?.id ?? null;
 
-  // Reverse-map stored website value → display label for the select
-  const resolveWebsiteLabel = (stored?: string) => {
-    const match = WEBSITE_OPTIONS.find((o) => o.value === stored);
-    return match?.value ?? "disruptivesolutionsinc";
-  };
-
   // ── Form state ──────────────────────────────────────────────────────────────
   const [mainTitle, setMainTitle] = useState(initialData?.title ?? "");
   const [category, setCategory] = useState(
@@ -470,7 +467,7 @@ export default function BlogCreator({
   );
   const [status, setStatus] = useState(initialData?.status ?? "Published");
   const [website, setWebsite] = useState(
-    resolveWebsiteLabel(initialData?.website),
+    resolveBlogWebsite(initialData?.website),
   );
   const [mainImage, setMainImage] = useState<File | null>(null);
   const [mainImagePrev, setMainImagePrev] = useState<string | null>(
@@ -648,7 +645,7 @@ export default function BlogCreator({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {WEBSITE_OPTIONS.map((o) => (
+                    {BLOG_WEBSITE_OPTIONS.map((o) => (
                       <SelectItem
                         key={o.value}
                         value={o.value}
@@ -661,7 +658,7 @@ export default function BlogCreator({
                 </Select>
               </div>
 
-              <label className="ml-auto flex items-center gap-2 cursor-pointer bg-black text-white px-5 py-2 text-[9px] font-bold uppercase tracking-widest hover:bg-[#d11a2a] transition-all h-8">
+              <label className="ml-auto flex items-center gap-2 cursor-pointer bg-black text-white px-5 py-2 text-[9px] font-bold uppercase tracking-widest hover:bg-[#d11a2a] transition-all h-8 dark:bg-white dark:text-black">
                 <ImagePlus size={14} />
                 {mainImagePrev ? "Replace Cover" : "Upload Cover"}
                 <input
@@ -719,7 +716,7 @@ export default function BlogCreator({
                       placeholder="Continue the story..."
                     />
                   ) : (
-                    <div className="border border-foreground/10 p-5 space-y-4 bg-white shadow-sm">
+                    <div className="border border-foreground/10 p-5 space-y-4 bg-background shadow-sm">
                       <Input
                         className="h-8 border-none text-[10px] font-bold uppercase px-0 shadow-none focus-visible:ring-0 border-b mb-4 placeholder:opacity-30"
                         placeholder="SECTION SUB-HEADER"
@@ -729,7 +726,7 @@ export default function BlogCreator({
                         }
                       />
                       <div className="grid grid-cols-2 gap-6">
-                        <div className="aspect-square bg-gray-50 border border-dashed border-foreground/10 flex items-center justify-center relative overflow-hidden hover:border-[#d11a2a] transition-all group/img">
+                        <div className="aspect-square bg-muted/50 border border-dashed border-foreground/10 flex items-center justify-center relative overflow-hidden hover:border-[#d11a2a] transition-all group/img">
                           {section.imageUrl || section.imageFile ? (
                             <img
                               src={
@@ -896,9 +893,9 @@ export default function BlogCreator({
                 </Tabs>
               </div>
 
-              <div className="bg-[#fcfcfc] p-5 border border-foreground/5 shadow-inner space-y-2">
+              <div className="bg-[#fcfcfc] dark:bg-zinc-900 p-5 border border-foreground/5 dark:border-zinc-700 shadow-inner space-y-2">
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-5 h-5 bg-gray-100 flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-5 h-5 bg-gray-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0">
                     <img
                       src="/images/icon.png"
                       alt="icon"
@@ -909,11 +906,11 @@ export default function BlogCreator({
                     />
                   </div>
                   <div className="overflow-hidden">
-                    <p className="text-[10px] text-[#202124] truncate font-medium">
-                      {WEBSITE_OPTIONS.find((o) => o.value === website)
+                    <p className="text-[10px] text-[#202124] dark:text-zinc-100 truncate font-medium">
+                      {BLOG_WEBSITE_OPTIONS.find((o) => o.value === website)
                         ?.label ?? "—"}
                     </p>
-                    <p className="text-[9px] text-gray-400 truncate font-mono">
+                    <p className="text-[9px] text-gray-400 dark:text-zinc-400 truncate font-mono">
                       {website}.com › blog › {seoData.slug || "…"}
                     </p>
                   </div>
@@ -923,10 +920,10 @@ export default function BlogCreator({
                   className={`${previewMode === "mobile" ? "flex flex-col-reverse gap-2" : "flex gap-3"}`}
                 >
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-[#1a0dab] text-[15px] leading-tight font-medium hover:underline cursor-pointer line-clamp-2">
+                    <h4 className="text-[#1a0dab] dark:text-blue-300 text-[15px] leading-tight font-medium hover:underline cursor-pointer line-clamp-2">
                       {seoData.title || mainTitle || "Untitled Story"}
                     </h4>
-                    <p className="text-[11px] text-[#4d5156] line-clamp-2 leading-relaxed mt-1">
+                    <p className="text-[11px] text-[#4d5156] dark:text-zinc-300 line-clamp-2 leading-relaxed mt-1">
                       {seoData.description ||
                         "Provide a meta description to see how this appears in search results."}
                     </p>
@@ -934,7 +931,7 @@ export default function BlogCreator({
 
                   {mainImagePrev && (
                     <div
-                      className={`bg-gray-50 overflow-hidden border border-foreground/5 shrink-0 ${previewMode === "mobile" ? "w-full h-28" : "w-20 h-20"}`}
+                      className={`bg-gray-50 dark:bg-zinc-800 overflow-hidden border border-foreground/5 dark:border-zinc-700 shrink-0 ${previewMode === "mobile" ? "w-full h-28" : "w-20 h-20"}`}
                     >
                       <img
                         src={mainImagePrev}
@@ -953,7 +950,7 @@ export default function BlogCreator({
         <Button
           onClick={handleSubmit}
           disabled={isSubmitLoading}
-          className="w-full h-14 text-base font-semibold bg-black hover:bg-[#d11a2a] transition-all"
+          className="w-full h-14 text-base font-semibold bg-black hover:bg-[#d11a2a] transition-all dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-600"
         >
           {isSubmitLoading ? (
             <>

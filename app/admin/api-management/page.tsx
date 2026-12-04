@@ -46,6 +46,7 @@ import {
   EyeOff,
   ExternalLink,
   ChevronDown,
+  Globe,
 } from "lucide-react";
 import {
   Collapsible,
@@ -73,12 +74,14 @@ import {
 import { auth, db } from "@/lib/firebase";
 import { doc, getDoc } from "@/lib/firestore/client";
 import { onAuthStateChanged } from "firebase/auth";
+import { PRODUCT_WEBSITE_OPTIONS } from "@/lib/product-websites";
 
 interface ApiKey {
   keyId: string;
   name: string;
   description: string;
   permissions: string[];
+  allowedWebsites: string[];
   isActive: boolean;
   createdAt: string;
   createdBy: string;
@@ -108,8 +111,10 @@ export default function APIManagementPage() {
   const [formData, setFormData] = useState({
     name: "",
     description: "",
+    allowedWebsites: [] as string[],
     permissions: {
       "products:read": true,
+      "blogs:read": false,
     },
   });
 
@@ -196,6 +201,7 @@ export default function APIManagementPage() {
           name: formData.name,
           description: formData.description,
           permissions,
+          allowedWebsites: formData.allowedWebsites,
         }),
       });
 
@@ -259,8 +265,10 @@ export default function APIManagementPage() {
     setFormData({
       name: "",
       description: "",
+      allowedWebsites: [],
       permissions: {
         "products:read": true,
+        "blogs:read": false,
       },
     });
     setGeneratedKey(null);
@@ -341,7 +349,7 @@ export default function APIManagementPage() {
               </CardHeader>
               <CardContent>
                 <p className="text-xs text-muted-foreground">
-                  API keys grant access to product data. Keep keys secure and rotate them regularly.
+                  API keys grant access to product data and can be restricted to selected websites. Keep keys secure and rotate them regularly.
                 </p>
               </CardContent>
             </Card>
@@ -372,6 +380,7 @@ export default function APIManagementPage() {
                           <TableRow>
                             <TableHead className="w-32">Name</TableHead>
                             <TableHead className="w-40">Permissions</TableHead>
+                            <TableHead className="w-48">Website Scope</TableHead>
                             <TableHead className="w-28">Usage</TableHead>
                             <TableHead className="w-40">Last Used</TableHead>
                             <TableHead className="w-40">Created</TableHead>
@@ -395,6 +404,21 @@ export default function APIManagementPage() {
                                     </Badge>
                                   ))}
                                 </div>
+                              </TableCell>
+                              <TableCell>
+                                {key.allowedWebsites?.length ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    {key.allowedWebsites.map((website) => (
+                                      <Badge key={website} variant="outline" className="text-xs whitespace-nowrap">
+                                        {website}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <Badge variant="secondary" className="text-xs">
+                                    All websites
+                                  </Badge>
+                                )}
                               </TableCell>
                               <TableCell className="whitespace-nowrap">{key.usageCount} requests</TableCell>
                               <TableCell className="whitespace-nowrap">{formatDate(key.lastUsedAt)}</TableCell>
@@ -448,6 +472,22 @@ export default function APIManagementPage() {
                               </Badge>
                             ))}
                           </div>
+                          <div>
+                            <span className="text-xs text-muted-foreground">Website scope:</span>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {key.allowedWebsites?.length ? (
+                                key.allowedWebsites.map((website) => (
+                                  <Badge key={website} variant="outline" className="text-xs">
+                                    {website}
+                                  </Badge>
+                                ))
+                              ) : (
+                                <Badge variant="secondary" className="text-xs">
+                                  All websites
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
                           <div className="grid grid-cols-2 gap-2 text-sm">
                             <div>
                               <span className="text-muted-foreground">Usage:</span>
@@ -491,7 +531,7 @@ export default function APIManagementPage() {
                   </CollapsibleTrigger>
                   <CollapsibleContent className="mt-3 space-y-3">
                     <p className="text-sm text-muted-foreground">
-                      List all products with optional filters. Requires <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">products:read</code> permission.
+                      Lists products allowed by this key&apos;s website scope, with optional filters. Requires <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">products:read</code> permission.
                     </p>
                     <p className="text-xs text-muted-foreground">
                       <strong>Query Params:</strong> status, pageSize (1-500), cursor
@@ -513,13 +553,35 @@ export default function APIManagementPage() {
                 <Collapsible>
                   <CollapsibleTrigger asChild>
                     <Button variant="ghost" className="w-full justify-between px-0">
+                      <span className="font-medium">GET /api/public-api?endpoint=blogs</span>
+                      <ChevronDown className="h-4 w-4" />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-3 space-y-3">
+                    <p className="text-sm text-muted-foreground">
+                      Lists Ecoshift Corporation blog posts marked Published or Scheduled within this key&apos;s website scope. Drafts and posts for other websites are excluded. Requires <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">blogs:read</code>; existing <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">products:read</code> keys also work.
+                    </p>
+                    <div className="bg-gray-900 text-gray-100 p-3 rounded-lg text-xs font-mono overflow-x-auto">
+                      <p className="text-green-400">// Example Request</p>
+                      <p>curl -X GET \</p>
+                      <p>{'  '}https://your-domain.com/api/public-api?endpoint=blogs \</p>
+                      <p>{'  '}-H &quot;X-API-Key: YOUR_API_KEY&quot;</p>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+
+                <Separator />
+
+                <Collapsible>
+                  <CollapsibleTrigger asChild>
+                    <Button variant="ghost" className="w-full justify-between px-0">
                       <span className="font-medium">GET /api/public-api?endpoint=product-detail&id={'{id}'}</span>
                       <ChevronDown className="h-4 w-4" />
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent className="mt-3 space-y-3">
                     <p className="text-sm text-muted-foreground">
-                      Get a single product by ID. Requires <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">products:read</code> permission.
+                      Gets a single product by ID. Products outside this key&apos;s website scope return 404. Requires <code className="bg-gray-100 px-1 py-0.5 rounded text-xs">products:read</code> permission.
                     </p>
                     <p className="text-xs text-muted-foreground">
                       <strong>Query Params:</strong> id (required)
@@ -581,7 +643,7 @@ export default function APIManagementPage() {
                     </div>
                     <div className="bg-gray-900 text-gray-100 p-3 rounded-lg text-xs font-mono overflow-x-auto">
                       <p className="text-green-400">// 403 Forbidden</p>
-                      <p>{'{'} error: &quot;Permission denied: products:read required&quot; {'}'}</p>
+                      <p>{'{'} error: &quot;Permission denied: endpoint permission required&quot; {'}'}</p>
                     </div>
                     <div className="bg-gray-900 text-gray-100 p-3 rounded-lg text-xs font-mono overflow-x-auto">
                       <p className="text-green-400">// 404 Not Found</p>
@@ -602,11 +664,11 @@ export default function APIManagementPage() {
               setIsGenerateDialogOpen(open);
             }}
           >
-            <DialogContent className="max-w-md">
+            <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Generate New API Key</DialogTitle>
                 <DialogDescription>
-                  Create a new API key for third-party access to products.
+                  Create a new API key for third-party access to products or published blogs.
                 </DialogDescription>
               </DialogHeader>
 
@@ -648,6 +710,12 @@ export default function APIManagementPage() {
                       </Button>
                     </div>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Website scope:{" "}
+                    {formData.allowedWebsites.length
+                      ? formData.allowedWebsites.join(", ")
+                      : "All websites"}
+                  </p>
 
                   <DialogFooter>
                     <Button
@@ -685,6 +753,45 @@ export default function APIManagementPage() {
                   </div>
 
                   <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="flex items-center gap-2">
+                        <Globe className="h-4 w-4" />
+                        Targeted Websites
+                      </Label>
+                      <span className="text-xs text-muted-foreground">Optional</span>
+                    </div>
+                    <div className="space-y-2 rounded-lg border p-3">
+                      {PRODUCT_WEBSITE_OPTIONS.map((website) => (
+                        <div key={website} className="flex items-center gap-2">
+                          <Checkbox
+                            id={`website-${website}`}
+                            checked={formData.allowedWebsites.includes(website)}
+                            onCheckedChange={(checked) =>
+                              setFormData((current) => ({
+                                ...current,
+                                allowedWebsites: checked === true
+                                  ? [...current.allowedWebsites, website]
+                                  : current.allowedWebsites.filter(
+                                      (selected) => selected !== website,
+                                    ),
+                              }))
+                            }
+                          />
+                          <Label
+                            htmlFor={`website-${website}`}
+                            className="font-normal"
+                          >
+                            {website}
+                          </Label>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Leave all unchecked to allow every website. Selected websites limit this key&apos;s product and published blog access.
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
                     <Label>Permissions</Label>
                     <div className="space-y-2">
                       <div className="flex items-center space-x-2">
@@ -702,7 +809,25 @@ export default function APIManagementPage() {
                           products:read - Access product data
                         </Label>
                       </div>
+                      <div className="flex items-center space-x-2">
+                        <Checkbox
+                          id="blogs-read"
+                          checked={formData.permissions["blogs:read"]}
+                          onCheckedChange={(checked) =>
+                            setFormData({
+                              ...formData,
+                              permissions: { ...formData.permissions, "blogs:read": checked === true },
+                            })
+                          }
+                        />
+                        <Label htmlFor="blogs-read" className="font-normal">
+                          blogs:read - Access published blog posts
+                        </Label>
+                      </div>
                     </div>
+                    <p className="text-xs text-muted-foreground">
+                      For least privilege, grant <code>blogs:read</code>. Existing keys with <code>products:read</code> can also read published posts within their website scope.
+                    </p>
                   </div>
 
                   <DialogFooter>

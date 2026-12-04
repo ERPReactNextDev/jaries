@@ -25,9 +25,80 @@ export const dynamic = "force-dynamic";
 
 const PRODUCT_READ_BATCH_SIZE = 500;
 const MAX_PRODUCT_PAGE_SIZE = 500;
+const ECOSHIFT_BLOG_WEBSITE = "ecoshiftcorporation";
 
 function hashApiKey(key: string): string {
   return crypto.createHash("sha256").update(key).digest("hex");
+}
+
+function getProductWebsites(data: DocumentData): string[] {
+  const values = [data.websites, data.website].flatMap((value) =>
+    Array.isArray(value) ? value : [value],
+  );
+  return Array.from(
+    new Set(
+      values
+        .filter((value): value is string => typeof value === "string" && !!value.trim())
+        .map((value) => value.trim()),
+    ),
+  );
+}
+
+function isWithinWebsiteScope(
+  data: DocumentData,
+  allowedWebsites: string[],
+): boolean {
+  return (
+    allowedWebsites.length === 0 ||
+    getProductWebsites(data).some((website) => allowedWebsites.includes(website))
+  );
+}
+
+function normalizeBlogWebsite(value: string): string {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return normalized === "vah" ? "valueacquisitionsholdings" : normalized;
+}
+
+function isEcoshiftBlogWithinWebsiteScope(
+  data: DocumentData,
+  allowedWebsites: string[],
+): boolean {
+  if (typeof data.website !== "string" || !data.website.trim()) return false;
+
+  const website = normalizeBlogWebsite(data.website);
+  if (website !== ECOSHIFT_BLOG_WEBSITE) return false;
+
+  return (
+    allowedWebsites.length === 0 ||
+    allowedWebsites.some(
+      (allowedWebsite) => normalizeBlogWebsite(allowedWebsite) === website,
+    )
+  );
+}
+
+function serializeBlog(id: string, data: DocumentData) {
+  const publishedAt =
+    data.publishedAt?.toDate?.()?.toISOString() ||
+    (typeof data.publishedAt === "string" ? data.publishedAt : null) ||
+    data.createdAt?.toDate?.()?.toISOString() ||
+    data.updatedAt?.toDate?.()?.toISOString() ||
+    null;
+
+  return {
+    id,
+    title: data.title,
+    category: data.category,
+    website: data.website,
+    coverImage: data.coverImage,
+    sections: Array.isArray(data.sections) ? data.sections : [],
+    slug: data.slug,
+    status: data.status,
+    seo: data.seo,
+    author: data.author,
+    publishedAt,
+    createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
+    updatedAt: data.updatedAt?.toDate?.()?.toISOString() || null,
+  };
 }
 
 function buildProductsQuery(
@@ -61,6 +132,8 @@ function serializeProduct(id: string, data: DocumentData) {
     productFamily: data.productFamily,
     productUsage: data.productUsage,
     brand: data.brand,
+    website: data.website,
+    websites: getProductWebsites(data),
     mainImage: data.mainImage,
     baseImage: data.baseImage,
     galleryImages: data.galleryImages,
@@ -70,7 +143,6 @@ function serializeProduct(id: string, data: DocumentData) {
     promoPrice: data.promoPrice,
     status: data.status,
     seo: data.seo,
-    websites: data.websites,
     createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
     updatedAt: data.updatedAt?.toDate?.()?.toISOString() || null,
   };
@@ -78,7 +150,13 @@ function serializeProduct(id: string, data: DocumentData) {
 
 async function validateApiKey(
   apiKey: string
-): Promise<{ valid: boolean; permissions?: string[]; keyId?: string; error?: string }> {
+): Promise<{
+  valid: boolean;
+  permissions?: string[];
+  allowedWebsites?: string[];
+  keyId?: string;
+  error?: string;
+}> {
   if (!apiKey || !apiKey.startsWith("jari_")) {
     return { valid: false, error: "Invalid API key format" };
   }
@@ -103,7 +181,16 @@ async function validateApiKey(
     usageCount: (keyData.usageCount || 0) + 1,
   });
 
-  return { valid: true, permissions: keyData.permissions || [], keyId: keyData.keyId };
+  return {
+    valid: true,
+    permissions: keyData.permissions || [],
+    allowedWebsites: Array.isArray(keyData.allowedWebsites)
+      ? keyData.allowedWebsites.filter(
+          (website: unknown): website is string => typeof website === "string",
+        )
+      : [],
+    keyId: keyData.keyId,
+  };
 }
 
 function hasPermission(permissions: string[], required: string): boolean {
@@ -125,12 +212,57 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: validation.error }, { status: 401 });
   }
 
-  const { permissions } = validation;
+  const { permissions, allowedWebsites = [] } = validation;
   const { searchParams } = req.nextUrl;
   const endpoint = searchParams.get("endpoint");
 
   try {
     switch (endpoint) {
+      case "blogs": {
+        if (
+          !hasPermission(permissions!, "blogs:read") &&
+          !hasPermission(permissions!, "products:read")
+        ) {
+          return NextResponse.json(
+            { error: "Permission denied: blogs:read or products:read required" },
+            { status: 403 },
+          );
+        }
+
+        const blogs: ReturnType<typeof serializeBlog>[] = [];
+        let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+        let hasMore = true;
+
+        while (hasMore) {
+          const constraints: QueryConstraint[] = [
+            orderBy("createdAt", "desc"),
+            limit(PRODUCT_READ_BATCH_SIZE),
+          ];
+          if (cursor) constraints.splice(1, 0, startAfter(cursor));
+
+          const snapshot = await getDocs(
+            query(collection(db, "blogs"), ...constraints),
+          );
+          blogs.push(
+            ...snapshot.docs
+              .filter((blog) => {
+                const data = blog.data();
+                const status = String(data.status ?? "").toLowerCase();
+                return (
+                  (status === "published" || status === "scheduled") &&
+                  isEcoshiftBlogWithinWebsiteScope(data, allowedWebsites)
+                );
+              })
+              .map((blog) => serializeBlog(blog.id, blog.data())),
+          );
+
+          hasMore = snapshot.docs.length === PRODUCT_READ_BATCH_SIZE;
+          cursor = hasMore ? snapshot.docs[snapshot.docs.length - 1] : null;
+        }
+
+        return NextResponse.json({ data: blogs, count: blogs.length });
+      }
+
       case "products": {
         if (!hasPermission(permissions!, "products:read")) {
           return NextResponse.json(
@@ -167,16 +299,45 @@ export async function GET(req: NextRequest) {
         let nextCursor: string | null = null;
 
         if (pageSize !== null) {
-          const snapshot: QuerySnapshot<DocumentData> = await getDocs(
-            buildProductsQuery(status, cursor, pageSize + 1),
-          );
-          const pageDocs = snapshot.docs.slice(0, pageSize);
+          let pageDocs: QueryDocumentSnapshot<DocumentData>[];
+          let hasMore: boolean;
+
+          if (allowedWebsites.length > 0) {
+            const matchingDocs: QueryDocumentSnapshot<DocumentData>[] = [];
+            let batchCursor = cursor;
+            let reachedEnd = false;
+
+            while (matchingDocs.length <= pageSize && !reachedEnd) {
+              const snapshot: QuerySnapshot<DocumentData> = await getDocs(
+                buildProductsQuery(status, batchCursor, PRODUCT_READ_BATCH_SIZE),
+              );
+              matchingDocs.push(
+                ...snapshot.docs.filter((product) =>
+                  isWithinWebsiteScope(product.data(), allowedWebsites),
+                ),
+              );
+              reachedEnd = snapshot.docs.length < PRODUCT_READ_BATCH_SIZE;
+              if (!reachedEnd && snapshot.docs.length > 0) {
+                batchCursor = snapshot.docs[snapshot.docs.length - 1].id;
+              }
+            }
+
+            pageDocs = matchingDocs.slice(0, pageSize);
+            hasMore = matchingDocs.length > pageSize;
+          } else {
+            const snapshot: QuerySnapshot<DocumentData> = await getDocs(
+              buildProductsQuery(status, cursor, pageSize + 1),
+            );
+            pageDocs = snapshot.docs.slice(0, pageSize);
+            hasMore = snapshot.docs.length > pageSize;
+          }
+
           products.push(
             ...pageDocs.map((product) =>
               serializeProduct(product.id, product.data()),
             ),
           );
-          if (snapshot.docs.length > pageSize && pageDocs.length > 0) {
+          if (hasMore && pageDocs.length > 0) {
             nextCursor = pageDocs[pageDocs.length - 1].id;
           }
         } else {
@@ -186,8 +347,12 @@ export async function GET(req: NextRequest) {
               buildProductsQuery(status, batchCursor, PRODUCT_READ_BATCH_SIZE),
             );
             products.push(
-              ...snapshot.docs.map((product) =>
-                serializeProduct(product.id, product.data()),
+              ...snapshot.docs
+                .filter((product) =>
+                  isWithinWebsiteScope(product.data(), allowedWebsites),
+                )
+                .map((product) =>
+                  serializeProduct(product.id, product.data()),
               ),
             );
             if (snapshot.docs.length < PRODUCT_READ_BATCH_SIZE) break;
@@ -221,6 +386,9 @@ export async function GET(req: NextRequest) {
         }
 
         const data = productDoc.data();
+        if (!isWithinWebsiteScope(data, allowedWebsites)) {
+          return NextResponse.json({ error: "Product not found" }, { status: 404 });
+        }
         // Migrate legacy itemCode fields to new itemCodes format
         const itemCodes = migrateToItemCodes({
           itemCodes: data.itemCodes,
@@ -240,6 +408,8 @@ export async function GET(req: NextRequest) {
           productFamily: data.productFamily,
           productUsage: data.productUsage,
           brand: data.brand,
+          website: data.website,
+          websites: getProductWebsites(data),
           mainImage: data.mainImage,
           baseImage: data.baseImage,
           galleryImages: data.galleryImages,
@@ -249,7 +419,6 @@ export async function GET(req: NextRequest) {
           promoPrice: data.promoPrice,
           status: data.status,
           seo: data.seo,
-          websites: data.websites,
           createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
           updatedAt: data.updatedAt?.toDate?.()?.toISOString() || null,
         });
@@ -279,6 +448,7 @@ export async function GET(req: NextRequest) {
           );
           matchedProduct = snapshot.docs.find((d) => {
             const data = d.data();
+            if (!isWithinWebsiteScope(data, allowedWebsites)) return false;
 
             if (data.itemCodes) {
               for (const brand of Object.keys(data.itemCodes)) {
@@ -329,6 +499,8 @@ export async function GET(req: NextRequest) {
           productFamily: data.productFamily,
           productUsage: data.productUsage,
           brand: data.brand,
+          website: data.website,
+          websites: getProductWebsites(data),
           mainImage: data.mainImage,
           baseImage: data.baseImage,
           galleryImages: data.galleryImages,
@@ -338,7 +510,6 @@ export async function GET(req: NextRequest) {
           promoPrice: data.promoPrice,
           status: data.status,
           seo: data.seo,
-          websites: data.websites,
           createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
           updatedAt: data.updatedAt?.toDate?.()?.toISOString() || null,
         });

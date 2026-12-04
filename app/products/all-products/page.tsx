@@ -280,6 +280,34 @@ function safeProductFilename(product: Product): string {
   return code.replace(/[/\\:*?"<>|]/g, "-").trim();
 }
 
+function getProductBrands(product: Product): string[] {
+  const values = [
+    ...(Array.isArray(product.brands) ? product.brands : []),
+    ...(Array.isArray(product.brand)
+      ? product.brand
+      : product.brand
+        ? [product.brand]
+        : []),
+  ];
+  return Array.from(
+    new Set(values.filter((value) => typeof value === "string" && !!value.trim()).map((value) => value.trim())),
+  );
+}
+
+function getProductWebsites(product: Product): string[] {
+  const values = [
+    ...(Array.isArray(product.websites) ? product.websites : []),
+    ...(Array.isArray(product.website)
+      ? product.website
+      : product.website
+        ? [product.website]
+        : []),
+  ];
+  return Array.from(
+    new Set(values.filter((value) => typeof value === "string" && !!value.trim()).map((value) => value.trim())),
+  );
+}
+
 async function downloadPdf(url: string, filename: string): Promise<void> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1819,6 +1847,12 @@ function ReadOnlyFilterPanel({
   families,
   activeFamily,
   onFamilyChange,
+  brands,
+  activeBrand,
+  onBrandChange,
+  websites,
+  activeWebsite,
+  onWebsiteChange,
   activeClasses,
   onClassToggle,
 }: {
@@ -1827,6 +1861,12 @@ function ReadOnlyFilterPanel({
   families: string[];
   activeFamily: string;
   onFamilyChange: (f: string) => void;
+  brands: string[];
+  activeBrand: string;
+  onBrandChange: (brand: string) => void;
+  websites: string[];
+  activeWebsite: string;
+  onWebsiteChange: (website: string) => void;
   activeClasses: string[];
   onClassToggle: (c: "spf" | "standard" | "non-standard" | "usl") => void;
 }) {
@@ -1919,6 +1959,60 @@ function ReadOnlyFilterPanel({
                 );
               })}
             </div>
+
+            {[
+              {
+                title: "Filter by Brand",
+                options: brands,
+                active: activeBrand,
+                onChange: onBrandChange,
+                allLabel: "All Brands",
+              },
+              {
+                title: "Filter by Website",
+                options: websites,
+                active: activeWebsite,
+                onChange: onWebsiteChange,
+                allLabel: "All Websites",
+              },
+            ].map(({ title, options, active, onChange, allLabel }) => (
+              <div key={title} className="mt-8">
+                <div className="flex items-center justify-between mb-5">
+                  <p className="text-[11px] font-black uppercase tracking-widest text-[#d11a2a]">
+                    {title}
+                  </p>
+                  {active && (
+                    <button
+                      type="button"
+                      onClick={() => onChange("")}
+                      className="text-[9px] font-black uppercase text-gray-500 hover:text-white transition-colors"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {["", ...options].map((option) => {
+                    const isActive = active === option;
+                    return (
+                      <button
+                        key={option || "all"}
+                        type="button"
+                        onClick={() => { onChange(option); onClose(); }}
+                        className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border transition-all text-left ${isActive ? "border-[#d11a2a]/50 bg-[#d11a2a]/10 text-white" : "border-white/10 bg-white/5 text-gray-400 hover:text-white hover:bg-white/8"}`}
+                      >
+                        <span className="text-[11px] font-black uppercase truncate">
+                          {option || allLabel}
+                        </span>
+                        {isActive && (
+                          <Check size={14} className="text-[#d11a2a] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </motion.div>
         </>
       )}
@@ -1936,6 +2030,8 @@ function ReadOnlyAllProductsView() {
   const [search, setSearch] = React.useState("");
   const [usageTab, setUsageTab] = React.useState<UsageFilter>("");
   const [familyFilter, setFamilyFilter] = React.useState("");
+  const [brandFilter, setBrandFilter] = React.useState("");
+  const [websiteFilter, setWebsiteFilter] = React.useState("");
   const [classFilters, setClassFilters] = React.useState<
     ("spf" | "standard" | "non-standard" | "usl")[]
   >([]);
@@ -1997,6 +2093,15 @@ function ReadOnlyAllProductsView() {
     return Array.from(s).sort();
   }, [data]);
 
+  const uniqueBrands = React.useMemo(
+    () => Array.from(new Set(data.flatMap(getProductBrands))).sort(),
+    [data],
+  );
+  const uniqueWebsites = React.useMemo(
+    () => Array.from(new Set(data.flatMap(getProductWebsites))).sort(),
+    [data],
+  );
+
   const filtered = React.useMemo(() => {
     return data.filter((p) => {
       if (usageTab) {
@@ -2007,6 +2112,8 @@ function ReadOnlyAllProductsView() {
         const fam = p.productFamily || (p.categories as string) || "";
         if (fam !== familyFilter) return false;
       }
+      if (brandFilter && !getProductBrands(p).includes(brandFilter)) return false;
+      if (websiteFilter && !getProductWebsites(p).includes(websiteFilter)) return false;
       if (classFilters.length > 0) {
         if (!classFilters.includes(p.productClass as any)) return false;
       }
@@ -2025,11 +2132,11 @@ function ReadOnlyAllProductsView() {
       }
       return true;
     });
-  }, [data, search, usageTab, familyFilter, classFilters]);
+  }, [data, search, usageTab, familyFilter, brandFilter, websiteFilter, classFilters]);
 
   React.useEffect(() => {
     setCurrentPage(1);
-  }, [search, usageTab, familyFilter, classFilters]);
+  }, [search, usageTab, familyFilter, brandFilter, websiteFilter, classFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice(
@@ -2169,14 +2276,14 @@ function ReadOnlyAllProductsView() {
           type="button"
           onClick={() => setFilterPanelOpen(true)}
           className={`shrink-0 flex items-center gap-1.5 px-3 py-2.5 rounded-2xl border text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 ${
-            familyFilter || classFilters.length > 0
+            familyFilter || brandFilter || websiteFilter || classFilters.length > 0
               ? "bg-[#d11a2a]/10 border-[#d11a2a]/40 text-[#d11a2a]"
               : "bg-white/5 border-white/10 text-gray-500 hover:text-white"
           }`}
         >
           <FilterIcon size={12} />
-          {familyFilter || classFilters.length > 0
-            ? (familyFilter ? 1 : 0) + classFilters.length
+          {familyFilter || brandFilter || websiteFilter || classFilters.length > 0
+            ? (familyFilter ? 1 : 0) + (brandFilter ? 1 : 0) + (websiteFilter ? 1 : 0) + classFilters.length
             : "Filter"}
         </button>
 
@@ -2231,13 +2338,16 @@ function ReadOnlyAllProductsView() {
             <p className="text-[10px] font-black uppercase tracking-widest text-gray-600">
               No Products Found
             </p>
-            {(search || usageTab || familyFilter) && (
+            {(search || usageTab || familyFilter || brandFilter || websiteFilter || classFilters.length > 0) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch("");
                   setUsageTab("");
                   setFamilyFilter("");
+                  setBrandFilter("");
+                  setWebsiteFilter("");
+                  setClassFilters([]);
                 }}
                 className="mt-3 text-[9px] font-black uppercase text-[#d11a2a] hover:underline"
               >
@@ -2248,7 +2358,7 @@ function ReadOnlyAllProductsView() {
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
-              key={`${usageTab}-${familyFilter}-${search}-${currentPage}`}
+              key={`${usageTab}-${familyFilter}-${brandFilter}-${websiteFilter}-${search}-${currentPage}`}
               variants={listContainerVariants}
               initial="hidden"
               animate="visible"
@@ -2344,6 +2454,12 @@ function ReadOnlyAllProductsView() {
         families={uniqueFamilies}
         activeFamily={familyFilter}
         onFamilyChange={setFamilyFilter}
+        brands={uniqueBrands}
+        activeBrand={brandFilter}
+        onBrandChange={setBrandFilter}
+        websites={uniqueWebsites}
+        activeWebsite={websiteFilter}
+        onWebsiteChange={setWebsiteFilter}
         activeClasses={classFilters}
         onClassToggle={(c) => {
           setClassFilters((prev) =>
@@ -2400,6 +2516,8 @@ function FullAllProductsView() {
   const [globalFilter, setGlobalFilter] = React.useState("");
   const [usageFilter, setUsageFilter] = React.useState("");
   const [familyFilter, setFamilyFilter] = React.useState("");
+  const [brandFilter, setBrandFilter] = React.useState("");
+  const [websiteFilter, setWebsiteFilter] = React.useState("");
   const [classFilters, setClassFilters] = React.useState<
     ("spf" | "standard" | "non-standard" | "usl")[]
   >([]);
@@ -2590,12 +2708,16 @@ function FullAllProductsView() {
           if (fam !== familyFilter) return false;
         }
 
-        // 3. Class Filter
+        // 3. Brand and website filters
+        if (brandFilter && !getProductBrands(p).includes(brandFilter)) return false;
+        if (websiteFilter && !getProductWebsites(p).includes(websiteFilter)) return false;
+
+        // 4. Class Filter
         if (classFilters.length > 0) {
           if (!classFilters.includes(p.productClass as any)) return false;
         }
 
-        // 4. Date Filter (Recent 12h)
+        // 5. Date Filter (Recent 12h)
         if (sortOption === "recent-12h") {
           const ts =
             p.createdAt?.toMillis?.() ??
@@ -2604,7 +2726,7 @@ function FullAllProductsView() {
           if (ts < twelveHoursAgo) return false;
         }
 
-        // 5. Search Filter
+        // 6. Search Filter
         const q = globalFilter.trim().toLowerCase();
         if (q) {
           const descMatch = (p.itemDescription || p.name || "")
@@ -2639,6 +2761,8 @@ function FullAllProductsView() {
         globalFilter,
         usageFilter,
         familyFilter,
+        brandFilter,
+        websiteFilter,
         classFilters,
         sortOption,
       });
@@ -2648,7 +2772,7 @@ function FullAllProductsView() {
       console.error("[Filtering] Error applying filters:", error);
       return data;
     }
-  }, [data, globalFilter, usageFilter, familyFilter, classFilters, sortOption]);
+  }, [data, globalFilter, usageFilter, familyFilter, brandFilter, websiteFilter, classFilters, sortOption]);
 
   const [familySearch, setFamilySearch] = React.useState("");
 
@@ -3124,19 +3248,13 @@ function FullAllProductsView() {
 
   const uniqueBrands = React.useMemo(() => {
     const s = new Set<string>();
-    data.forEach((p) => {
-      if (Array.isArray(p.brands)) p.brands.forEach((b) => s.add(b));
-      else if (p.brand) s.add(p.brand as string);
-    });
+    data.forEach((p) => getProductBrands(p).forEach((brand) => s.add(brand)));
     return Array.from(s).sort();
   }, [data]);
 
   const uniqueWebsites = React.useMemo(() => {
     const s = new Set<string>();
-    data.forEach((p) => {
-      if (Array.isArray(p.websites)) p.websites.forEach((w) => s.add(w));
-      else if (p.website) s.add(p.website as string);
-    });
+    data.forEach((p) => getProductWebsites(p).forEach((website) => s.add(website)));
     return Array.from(s).sort();
   }, [data]);
 
@@ -3152,12 +3270,9 @@ function FullAllProductsView() {
   const brandCounts = React.useMemo(() => {
     const m = new Map<string, number>();
     data.forEach((p) => {
-      const brands = Array.isArray(p.brands)
-        ? p.brands
-        : p.brand
-          ? [p.brand as string]
-          : [];
-      brands.forEach((b) => m.set(b, (m.get(b) ?? 0) + 1));
+      getProductBrands(p).forEach((brand) =>
+        m.set(brand, (m.get(brand) ?? 0) + 1),
+      );
     });
     return m;
   }, [data]);
@@ -3165,12 +3280,9 @@ function FullAllProductsView() {
   const websiteCounts = React.useMemo(() => {
     const m = new Map<string, number>();
     data.forEach((p) => {
-      const websites = Array.isArray(p.websites)
-        ? p.websites
-        : p.website
-          ? [p.website as string]
-          : [];
-      websites.forEach((w) => m.set(w, (m.get(w) ?? 0) + 1));
+      getProductWebsites(p).forEach((website) =>
+        m.set(website, (m.get(website) ?? 0) + 1),
+      );
     });
     return m;
   }, [data]);
@@ -3601,6 +3713,8 @@ function FullAllProductsView() {
   const activeFamilyFilter = familyFilter;
   const activeUsageFilter = usageFilter;
   const activeClassFilter = classFilters;
+  const activeBrandFilter = brandFilter;
+  const activeWebsiteFilter = websiteFilter;
 
   const selectedCount = Object.keys(rowSelection).length;
   const totalCount = filteredData.length;
@@ -3608,13 +3722,15 @@ function FullAllProductsView() {
   const isFiltered =
     Boolean(globalFilter.trim()) ||
     Boolean(familyFilter) ||
+    Boolean(brandFilter) ||
+    Boolean(websiteFilter) ||
     Boolean(usageFilter) ||
     classFilters.length > 0 ||
     sortOption === "recent-12h";
 
   React.useEffect(() => {
     setMobileVisibleCount(12);
-  }, [globalFilter, usageFilter, familyFilter, classFilters, sortOption]);
+  }, [globalFilter, usageFilter, familyFilter, brandFilter, websiteFilter, classFilters, sortOption]);
 
   const renderEditMode = () => (
     <div className="space-y-6">
@@ -3946,7 +4062,7 @@ function FullAllProductsView() {
           </div>
 
           {/* Single row on mobile: Class | Usage | Family | Sort */}
-          <div className="flex w-full flex-nowrap items-center gap-1.5 sm:contents">
+          <div className="grid w-full grid-cols-3 items-center gap-1.5 sm:contents">
             {/* Product Class filter */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -4206,6 +4322,104 @@ function FullAllProductsView() {
               </DropdownMenuContent>
             </DropdownMenu>
 
+            {/* Brand filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={`h-8 min-w-0 flex-1 gap-1 px-2 text-[11px] sm:h-10 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm ${activeBrandFilter ? "border-primary text-primary bg-primary/5" : ""}`}
+                >
+                  <Tag className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                  <span className="truncate sm:max-w-36">
+                    {activeBrandFilter || "Brand"}
+                  </span>
+                  <ChevronDown className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem
+                  onClick={() => setBrandFilter("")}
+                  className="flex items-center justify-between"
+                >
+                  <span className="text-muted-foreground italic">All Brands</span>
+                  <div className="flex items-center gap-1.5">
+                    <CountPill count={data.length} />
+                    {!activeBrandFilter && (
+                      <Check className="h-3.5 w-3.5 text-primary" />
+                    )}
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {uniqueBrands.map((brand) => (
+                  <DropdownMenuItem
+                    key={brand}
+                    onClick={() =>
+                      setBrandFilter(activeBrandFilter === brand ? "" : brand)
+                    }
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">{brand}</span>
+                    <div className="flex items-center gap-1.5">
+                      <CountPill count={brandCounts.get(brand) ?? 0} />
+                      {activeBrandFilter === brand && (
+                        <Check className="h-3.5 w-3.5 text-primary" />
+                      )}
+                    </div>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* Website filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={`h-8 min-w-0 flex-1 gap-1 px-2 text-[11px] sm:h-10 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm ${activeWebsiteFilter ? "border-primary text-primary bg-primary/5" : ""}`}
+                >
+                  <Globe className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                  <span className="truncate sm:max-w-36">
+                    {activeWebsiteFilter || "Website"}
+                  </span>
+                  <ChevronDown className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem
+                  onClick={() => setWebsiteFilter("")}
+                  className="flex items-center justify-between"
+                >
+                  <span className="text-muted-foreground italic">All Websites</span>
+                  <div className="flex items-center gap-1.5">
+                    <CountPill count={data.length} />
+                    {!activeWebsiteFilter && (
+                      <Check className="h-3.5 w-3.5 text-primary" />
+                    )}
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {uniqueWebsites.map((website) => (
+                  <DropdownMenuItem
+                    key={website}
+                    onClick={() =>
+                      setWebsiteFilter(
+                        activeWebsiteFilter === website ? "" : website,
+                      )
+                    }
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">{website}</span>
+                    <div className="flex items-center gap-1.5">
+                      <CountPill count={websiteCounts.get(website) ?? 0} />
+                      {activeWebsiteFilter === website && (
+                        <Check className="h-3.5 w-3.5 text-primary" />
+                      )}
+                    </div>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             {/* Sort / Column toggle */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -4311,6 +4525,8 @@ function FullAllProductsView() {
 
       {/* Active filters display */}
       {(activeFamilyFilter ||
+        activeBrandFilter ||
+        activeWebsiteFilter ||
         activeUsageFilter ||
         activeClassFilter.length > 0 ||
         (sortOption && sortOption !== "newest")) && (
@@ -4350,6 +4566,34 @@ function FullAllProductsView() {
                 type="button"
                 onClick={() => setFamilyFilter("")}
                 className="ml-0.5 hover:text-destructive transition-colors"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {activeBrandFilter && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-semibold">
+              <Tag className="h-3 w-3" />
+              {activeBrandFilter}
+              <button
+                type="button"
+                onClick={() => setBrandFilter("")}
+                className="ml-0.5 hover:text-destructive transition-colors"
+                aria-label={`Remove ${activeBrandFilter} brand filter`}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {activeWebsiteFilter && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-semibold">
+              <Globe className="h-3 w-3" />
+              {activeWebsiteFilter}
+              <button
+                type="button"
+                onClick={() => setWebsiteFilter("")}
+                className="ml-0.5 hover:text-destructive transition-colors"
+                aria-label={`Remove ${activeWebsiteFilter} website filter`}
               >
                 <X className="h-3 w-3" />
               </button>
