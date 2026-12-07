@@ -2515,6 +2515,7 @@ function FullAllProductsView() {
     React.useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = React.useState({});
   const [globalFilter, setGlobalFilter] = React.useState("");
+  const [searchInput, setSearchInput] = React.useState("");
   const [usageFilter, setUsageFilter] = React.useState("");
   const [familyFilter, setFamilyFilter] = React.useState("");
   const [brandFilter, setBrandFilter] = React.useState("");
@@ -2812,6 +2813,19 @@ function FullAllProductsView() {
       })
       .slice(0, 7);
   }, [filteredData, globalFilter]);
+
+  const applySearch = () => {
+    setGlobalFilter(searchInput.trim());
+    setShowSuggestions(Boolean(searchInput.trim()));
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  };
+
+  const clearSearch = () => {
+    setSearchInput("");
+    setGlobalFilter("");
+    setShowSuggestions(false);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  };
 
   // ── All handlers PRESERVED ────────────────────────────────────────────────
 
@@ -3949,31 +3963,46 @@ function FullAllProductsView() {
           >
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4 z-10" />
             <Input
-              placeholder="Search by name, any item code…"
-              value={globalFilter ?? ""}
+              placeholder="Type, then press Enter to search…"
+              value={searchInput}
               onChange={(e) => {
-                setGlobalFilter(e.target.value);
-                setShowSuggestions(true);
+                setSearchInput(e.target.value);
+                setShowSuggestions(false);
               }}
-              onFocus={() => setShowSuggestions(true)}
               onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  applySearch();
+                }
                 if (e.key === "Escape") setShowSuggestions(false);
               }}
-              className="pl-9 pr-20"
+              className="pl-9 pr-28"
             />
             <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
-              {globalFilter && (
+              {searchInput && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => setGlobalFilter("")}
+                  onClick={clearSearch}
                   className="h-6 w-6"
                   title="Clear search"
+                  aria-label="Clear search"
                 >
                   <X className="h-3 w-3" />
                 </Button>
               )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={applySearch}
+                className="h-6 w-6"
+                title="Search products"
+                aria-label="Search products"
+              >
+                <Search className="h-3 w-3" />
+              </Button>
               <Button
                 type="button"
                 variant="ghost"
@@ -3994,7 +4023,7 @@ function FullAllProductsView() {
               </Button>
             </div>
             {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 z-50 bg-popover border rounded-lg shadow-lg overflow-hidden">
+              <div className="absolute top-full left-0 z-50 mt-1 w-[32rem] max-w-[calc(100vw_-_3rem)] overflow-hidden rounded-lg border bg-popover shadow-lg">
                 {suggestions.map((product) => {
                   const brands = Array.isArray(product.brands)
                     ? product.brands
@@ -4008,7 +4037,7 @@ function FullAllProductsView() {
                       onMouseDown={(e) => {
                         e.preventDefault();
                         setShowSuggestions(false);
-                        setGlobalFilter("");
+                        clearSearch();
                         handleEdit(product);
                       }}
                     >
