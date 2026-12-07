@@ -274,6 +274,8 @@ export default function ShopifyAddNewProduct({
   const [availableSpecs, setAvailableSpecs] = useState<SpecItem[]>([]);
   const [specsLoading, setSpecsLoading] = useState(false);
   const [availableCats, setAvailableCats] = useState<MasterItem[]>([]);
+  const [familiesLoading, setFamiliesLoading] = useState(true);
+  const [familiesLoadError, setFamiliesLoadError] = useState<string | null>(null);
   const [availableBrands, setAvailableBrands] = useState<MasterItem[]>([]);
   const [availableApps, setAvailableApps] = useState<MasterItem[]>([]);
   const pendingItemsRef = useRef<PendingItem[]>([]);
@@ -331,7 +333,7 @@ export default function ShopifyAddNewProduct({
       ),
       onSnapshot(
         query(collection(db, "productfamilies"), orderBy("title")),
-        (s) =>
+        (s) => {
           setAvailableCats(
             s.docs.map((d) => ({
               id: d.id,
@@ -339,7 +341,15 @@ export default function ShopifyAddNewProduct({
               websites: d.data().websites || [],
               productUsage: d.data().productUsage || [],
             })),
-          ),
+          );
+          setFamiliesLoading(false);
+          setFamiliesLoadError(null);
+        },
+        (error) => {
+          console.error("[ShopifyAddNewProduct] Failed to load product families:", error);
+          setFamiliesLoading(false);
+          setFamiliesLoadError("Unable to load families.");
+        },
       ),
     ];
     return () => unsubs.forEach((u) => u());
@@ -836,8 +846,13 @@ export default function ShopifyAddNewProduct({
                   >
                     {selectedCatId
                       ? availableCats.find((c) => c.id === selectedCatId)
-                          ?.name || "Select family…"
-                      : "Select family…"}
+                          ?.name ||
+                        (familiesLoading
+                          ? "Loading families…"
+                          : familiesLoadError || "Select family…")
+                      : familiesLoading
+                        ? "Loading families…"
+                        : familiesLoadError || "Select family…"}
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
@@ -845,7 +860,16 @@ export default function ShopifyAddNewProduct({
                   <Command>
                     <CommandInput placeholder="Search families..." />
                     <CommandList>
-                      <CommandEmpty>No families found.</CommandEmpty>
+                      <CommandEmpty>
+                        {familiesLoading ? (
+                          <span className="flex items-center justify-center gap-2">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            Loading families…
+                          </span>
+                        ) : (
+                          familiesLoadError || "No families found."
+                        )}
+                      </CommandEmpty>
                       <CommandGroup>
                         {filteredCats.map((cat) => (
                           <CommandItem

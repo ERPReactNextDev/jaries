@@ -177,12 +177,16 @@ function UsagePill({
 
 function ApplicationSelector({
   applications,
+  applicationsLoading,
+  applicationsLoadError,
   selectedApplicationIds,
   onToggle,
   open,
   onOpenChange,
 }: {
   applications: ApplicationDoc[];
+  applicationsLoading: boolean;
+  applicationsLoadError: string | null;
   selectedApplicationIds: string[];
   onToggle: (id: string) => void;
   open: boolean;
@@ -198,7 +202,9 @@ function ApplicationSelector({
         >
           {selectedApplicationIds.length > 0
             ? `${selectedApplicationIds.length} APPLICATION${selectedApplicationIds.length !== 1 ? "S" : ""} SELECTED`
-            : "SELECT APPLICATIONS…"}
+            : applicationsLoading
+              ? "LOADING APPLICATIONS…"
+              : applicationsLoadError || "SELECT APPLICATIONS…"}
           <Briefcase className="ml-2 h-3 w-3 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -212,7 +218,16 @@ function ApplicationSelector({
             className="h-9 text-xs"
           />
           <CommandList>
-            <CommandEmpty>No applications found.</CommandEmpty>
+            <CommandEmpty>
+              {applicationsLoading ? (
+                <span className="flex items-center justify-center gap-2">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Loading applications…
+                </span>
+              ) : (
+                applicationsLoadError || "No applications found."
+              )}
+            </CommandEmpty>
             <CommandGroup>
               {applications.map((app) => {
                 const name = (app.title ?? app.name ?? "").toUpperCase();
@@ -251,6 +266,15 @@ export default function ProductFamiliesPage() {
   const [specGroups, setSpecGroups] = useState<SpecGroupDoc[]>([]);
   const [applications, setApplications] = useState<ApplicationDoc[]>([]);
   const [loadingFamilies, setLoadingFamilies] = useState(true);
+  const [familiesLoadError, setFamiliesLoadError] = useState<string | null>(null);
+  const [specGroupsLoading, setSpecGroupsLoading] = useState(true);
+  const [specGroupsLoadError, setSpecGroupsLoadError] = useState<string | null>(
+    null,
+  );
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+  const [applicationsLoadError, setApplicationsLoadError] = useState<
+    string | null
+  >(null);
 
   // List search/filter/selection
   const [searchTerm, setSearchTerm] = useState("");
@@ -296,6 +320,11 @@ export default function ProductFamiliesPage() {
     );
     return onSnapshot(q, (snap) => {
       setFamilies(snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })));
+      setFamiliesLoadError(null);
+      setLoadingFamilies(false);
+    }, (error) => {
+      console.error("[ProductFamilies] Failed to load product families:", error);
+      setFamiliesLoadError("Unable to load product families. Check your connection.");
       setLoadingFamilies(false);
     });
   }, []);
@@ -304,6 +333,12 @@ export default function ProductFamiliesPage() {
     const q = query(collection(db, "specs"), orderBy("createdAt", "desc"));
     return onSnapshot(q, (snap) => {
       setSpecGroups(snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })));
+      setSpecGroupsLoadError(null);
+      setSpecGroupsLoading(false);
+    }, (error) => {
+      console.error("[ProductFamilies] Failed to load spec groups:", error);
+      setSpecGroupsLoadError("Unable to load spec groups.");
+      setSpecGroupsLoading(false);
     });
   }, []);
 
@@ -314,6 +349,12 @@ export default function ProductFamiliesPage() {
       setApplications(
         snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),
       );
+      setApplicationsLoadError(null);
+      setApplicationsLoading(false);
+    }, (error) => {
+      console.error("[ProductFamilies] Failed to load applications:", error);
+      setApplicationsLoadError("Unable to load applications.");
+      setApplicationsLoading(false);
     });
   }, []);
 
@@ -802,6 +843,8 @@ export default function ProductFamiliesPage() {
                         </label>
                         <ApplicationSelector
                           applications={applications}
+                          applicationsLoading={applicationsLoading}
+                          applicationsLoadError={applicationsLoadError}
                           selectedApplicationIds={selectedApplicationIds}
                           onToggle={handleToggleApplication}
                           open={openApplications}
@@ -861,7 +904,10 @@ export default function ProductFamiliesPage() {
                               {selectedSpecGroupIds.length > 0
                                 ? `${selectedSpecGroupIds.length} GROUP${selectedSpecGroupIds.length !== 1 ? "S" : ""} SELECTED`
                                 : canPickSpecs
-                                  ? "SELECT SPEC GROUPS…"
+                                  ? specGroupsLoading
+                                    ? "LOADING SPEC GROUPS…"
+                                    : specGroupsLoadError ||
+                                      "SELECT SPEC GROUPS…"
                                   : "ENTER A TITLE FIRST"}
                               <Layers className="ml-2 h-3 w-3 shrink-0 opacity-50" />
                             </Button>
@@ -877,7 +923,15 @@ export default function ProductFamiliesPage() {
                               />
                               <CommandList>
                                 <CommandEmpty>
-                                  No spec groups found.
+                                  {specGroupsLoading ? (
+                                    <span className="flex items-center justify-center gap-2">
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                      Loading spec groups…
+                                    </span>
+                                  ) : (
+                                    specGroupsLoadError ||
+                                    "No spec groups found."
+                                  )}
                                 </CommandEmpty>
                                 <CommandGroup>
                                   {specGroups.map((g) => {
@@ -1236,6 +1290,13 @@ export default function ProductFamiliesPage() {
                 {loadingFamilies ? (
                   <div className="flex justify-center py-20">
                     <Loader2 className="animate-spin text-primary" />
+                  </div>
+                ) : familiesLoadError ? (
+                  <div
+                    role="alert"
+                    className="flex min-h-100 flex-col items-center justify-center border-2 border-dashed border-destructive/20 bg-muted/30 p-8 text-center"
+                  >
+                    <p className="text-sm font-bold">{familiesLoadError}</p>
                   </div>
                 ) : filteredFamilies.length === 0 ? (
                   <div className="flex flex-col items-center justify-center min-h-100 border-2 border-dashed border-foreground/5 bg-muted/30 p-8 text-center">

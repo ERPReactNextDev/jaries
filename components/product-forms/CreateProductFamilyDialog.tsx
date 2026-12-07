@@ -125,6 +125,9 @@ export function CreateProductFamilyDialog({
   const [productUsage, setProductUsage] = useState<ProductUsage[]>([]);
 
   const [existingGroups, setExistingGroups] = useState<SpecGroupDoc[]>([]);
+  const [isLoadingGroups, setIsLoadingGroups] = useState(false);
+  const [groupLoadError, setGroupLoadError] = useState<string | null>(null);
+  const [groupLoadAttempt, setGroupLoadAttempt] = useState(0);
   const [groupComboOpen, setGroupComboOpen] = useState(false);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
 
@@ -144,14 +147,21 @@ export function CreateProductFamilyDialog({
   // ── Firestore listener ───────────────────────────────────────────────────
   useEffect(() => {
     if (!open) return;
+    setIsLoadingGroups(true);
+    setGroupLoadError(null);
     const q = query(collection(db, "specs"), orderBy("createdAt", "desc"));
     const unsub = onSnapshot(q, (snap) => {
       setExistingGroups(
         snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })),
       );
+      setIsLoadingGroups(false);
+    }, (error) => {
+      console.error("[CreateProductFamilyDialog] Failed to load spec groups:", error);
+      setGroupLoadError("Unable to load spec groups. Please try again.");
+      setIsLoadingGroups(false);
     });
     return unsub;
-  }, [open]);
+  }, [open, groupLoadAttempt]);
 
   // ── Reset on close ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -298,17 +308,19 @@ export function CreateProductFamilyDialog({
     if (err) return toast.error(err);
     setIsSaving(true);
     try {
-      const tempToRealId: Record<string, string> = {};
-      for (const pg of pendingGroups) {
-        const ref = await addDoc(collection(db, "specs"), {
-          name: pg.name,
-          items: pg.items,
-          isActive: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        tempToRealId[pg.tempId] = ref.id;
-      }
+      const createdGroups = await Promise.all(
+        pendingGroups.map(async (pg) => {
+          const ref = await addDoc(collection(db, "specs"), {
+            name: pg.name,
+            items: pg.items,
+            isActive: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          return [pg.tempId, ref.id] as const;
+        }),
+      );
+      const tempToRealId = Object.fromEntries(createdGroups);
 
       const specs: FamilySpec[] = allGroups
         .map((g) => {
@@ -595,9 +607,33 @@ export function CreateProductFamilyDialog({
                       className="h-9 text-xs"
                     />
                     <CommandList>
-                      <CommandEmpty>No spec groups found.</CommandEmpty>
+                    <CommandEmpty>
+                      {isLoadingGroups ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Loading spec groups…
+                        </span>
+                      ) : groupLoadError ? (
+                        <span className="flex flex-col items-center gap-2 py-2">
+                          <span>{groupLoadError}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() =>
+                              setGroupLoadAttempt((attempt) => attempt + 1)
+                            }
+                          >
+                            Retry
+                          </Button>
+                        </span>
+                      ) : (
+                        "No spec groups found."
+                      )}
+                    </CommandEmpty>
                       <CommandGroup>
-                        {existingGroups.map((g) => {
+                      {!isLoadingGroups && !groupLoadError && existingGroups.map((g) => {
                           const selected = selectedGroupIds.includes(g.id);
                           return (
                             <CommandItem

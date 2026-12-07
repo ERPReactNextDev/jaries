@@ -16,6 +16,7 @@ import {
 } from "@/lib/firestore/client";
 import {
   Star,
+  Loader2,
   Trash2,
   Mail,
   Eye,
@@ -70,6 +71,9 @@ import { toast } from "sonner";
 
 export default function ReviewsPage() {
   const [reviews, setReviews] = useState<any[]>([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(true);
+  const [reviewLoadError, setReviewLoadError] = useState<string | null>(null);
+  const [reviewLoadAttempt, setReviewLoadAttempt] = useState(0);
   const [selectedReview, setSelectedReview] = useState<any>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -79,15 +83,22 @@ export default function ReviewsPage() {
   const [endDate, setEndDate] = useState("");
 
   useEffect(() => {
+    setIsLoadingReviews(true);
+    setReviewLoadError(null);
     const q = query(
       collection(db, "product_reviews"),
       orderBy("createdAt", "desc"),
     );
     const unsubscribe = onSnapshot(q, (snapshot) => {
       setReviews(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      setIsLoadingReviews(false);
+    }, (error) => {
+      console.error("[ProductReviews] Failed to load reviews:", error);
+      setReviewLoadError("Unable to load reviews. Check your connection and retry.");
+      setIsLoadingReviews(false);
     });
     return () => unsubscribe();
-  }, []);
+  }, [reviewLoadAttempt]);
 
   const filteredReviews = reviews.filter((review) => {
     const matchesSearch =
@@ -269,7 +280,34 @@ export default function ReviewsPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {filteredReviews.map((review) => (
+              {isLoadingReviews ? (
+                <div className="col-span-full flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Loading product reviews…
+                </div>
+              ) : reviewLoadError ? (
+                <div
+                  role="alert"
+                  className="col-span-full flex flex-col items-center gap-3 py-12 text-center text-sm text-muted-foreground"
+                >
+                  <p>{reviewLoadError}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setReviewLoadAttempt((attempt) => attempt + 1)
+                    }
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : filteredReviews.length === 0 ? (
+                <p className="col-span-full py-12 text-center text-sm text-muted-foreground">
+                  {reviews.length === 0
+                    ? "No product reviews yet."
+                    : "No reviews match your filters."}
+                </p>
+              ) : filteredReviews.map((review) => (
                 <Card
                   key={review.id}
                   className="rounded-none shadow-none hover:bg-accent/50 cursor-pointer transition-colors"

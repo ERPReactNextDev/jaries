@@ -2134,23 +2134,24 @@ function ReadOnlyAllProductsView() {
     });
   }, [data, search, usageTab, familyFilter, brandFilter, websiteFilter, classFilters]);
 
-  React.useEffect(() => {
-    setCurrentPage(1);
-  }, [search, usageTab, familyFilter, brandFilter, websiteFilter, classFilters]);
-
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const displayPage = Math.min(currentPage, totalPages);
   const paginated = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
+    (displayPage - 1) * PAGE_SIZE,
+    displayPage * PAGE_SIZE,
   );
 
   const pageNumbers = React.useMemo(() => {
     const nums: number[] = [];
-    const start = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+    const start = Math.max(1, Math.min(displayPage - 2, totalPages - 4));
     const end = Math.min(totalPages, start + 4);
     for (let i = start; i <= end; i++) nums.push(i);
     return nums;
-  }, [currentPage, totalPages]);
+  }, [displayPage, totalPages]);
+
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [search, usageTab, brandFilter, websiteFilter, classFilters]);
 
   const userName = user?.name?.split(" ")[0] || "User";
   const userRole = user?.role
@@ -2358,7 +2359,7 @@ function ReadOnlyAllProductsView() {
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
-              key={`${usageTab}-${familyFilter}-${brandFilter}-${websiteFilter}-${search}-${currentPage}`}
+              key={`${usageTab}-${familyFilter}-${brandFilter}-${websiteFilter}-${search}-${displayPage}`}
               variants={listContainerVariants}
               initial="hidden"
               animate="visible"
@@ -2387,8 +2388,8 @@ function ReadOnlyAllProductsView() {
         >
           <button
             type="button"
-            disabled={currentPage === 1}
-            onClick={() => setCurrentPage((p) => p - 1)}
+            disabled={displayPage === 1}
+            onClick={() => setCurrentPage(displayPage - 1)}
             className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 text-gray-500 hover:text-white disabled:opacity-30 transition-all flex items-center justify-center active:scale-95"
           >
             <ChevronRight size={14} className="rotate-180" />
@@ -2400,7 +2401,7 @@ function ReadOnlyAllProductsView() {
               type="button"
               onClick={() => setCurrentPage(n)}
               className={`w-8 h-8 rounded-xl text-[10px] font-black transition-all active:scale-95 ${
-                n === currentPage
+                n === displayPage
                   ? "bg-[#d11a2a] text-white shadow-lg shadow-[#d11a2a]/20"
                   : "bg-white/5 border border-white/10 text-gray-500 hover:text-white"
               }`}
@@ -2411,8 +2412,8 @@ function ReadOnlyAllProductsView() {
 
           <button
             type="button"
-            disabled={currentPage === totalPages}
-            onClick={() => setCurrentPage((p) => p + 1)}
+            disabled={displayPage === totalPages}
+            onClick={() => setCurrentPage(displayPage + 1)}
             className="w-8 h-8 rounded-xl bg-white/5 border border-white/10 text-gray-500 hover:text-white disabled:opacity-30 transition-all flex items-center justify-center active:scale-95"
           >
             <ChevronRight size={14} />
@@ -2523,6 +2524,10 @@ function FullAllProductsView() {
   >([]);
   const [rowsPerPageInput, setRowsPerPageInput] = React.useState("10");
   const [mobileVisibleCount, setMobileVisibleCount] = React.useState(12);
+  const [pagination, setPagination] = React.useState({
+    pageIndex: 0,
+    pageSize: 10,
+  });
 
   const [showSuggestions, setShowSuggestions] = React.useState(false);
   const searchContainerRef = React.useRef<HTMLDivElement>(null);
@@ -3695,6 +3700,12 @@ function FullAllProductsView() {
   ];
 
   // ── useReactTable — declared BEFORE any derived references to `table` ─────
+  const pageCount = Math.max(1, Math.ceil(sortedData.length / pagination.pageSize));
+  const displayPagination = {
+    ...pagination,
+    pageIndex: Math.min(pagination.pageIndex, pageCount - 1),
+  };
+
   const table = useReactTable({
     data: sortedData,
     columns,
@@ -3704,7 +3715,18 @@ function FullAllProductsView() {
     getSortedRowModel: getSortedRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
-    state: { sorting, columnVisibility, rowSelection },
+    onPaginationChange: (updater) => {
+      const nextPagination =
+        typeof updater === "function" ? updater(displayPagination) : updater;
+      setPagination(nextPagination);
+    },
+    autoResetPageIndex: false,
+    state: {
+      sorting,
+      columnVisibility,
+      rowSelection,
+      pagination: displayPagination,
+    },
     filterFns: { multiValue: multiValueFilter },
   });
 
@@ -3730,7 +3752,7 @@ function FullAllProductsView() {
 
   React.useEffect(() => {
     setMobileVisibleCount(12);
-  }, [globalFilter, usageFilter, familyFilter, brandFilter, websiteFilter, classFilters, sortOption]);
+  }, [globalFilter, usageFilter, brandFilter, websiteFilter, classFilters, sortOption]);
 
   const renderEditMode = () => (
     <div className="space-y-6">

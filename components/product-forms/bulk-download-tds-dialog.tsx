@@ -214,8 +214,13 @@ function FamilyFolder({
 
 export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
   const [families, setFamilies] = useState<ProductFamily[]>([]);
+  const [loadingFamilies, setLoadingFamilies] = useState(false);
+  const [familiesLoadError, setFamiliesLoadError] = useState<string | null>(null);
+  const [familyLoadAttempt, setFamilyLoadAttempt] = useState(0);
   const [allProducts, setAllProducts] = useState<ProductItem[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
+  const [productsLoadError, setProductsLoadError] = useState<string | null>(null);
+  const [productLoadAttempt, setProductLoadAttempt] = useState(0);
 
   const [selectedFamilyIds, setSelectedFamilyIds] = useState<string[]>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
@@ -236,6 +241,8 @@ export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
 
   useEffect(() => {
     if (!open) return;
+    setLoadingFamilies(true);
+    setFamiliesLoadError(null);
     const q = query(collection(db, "productfamilies"), orderBy("title"));
     const unsub = onSnapshot(q, (snap) => {
       setFamilies(
@@ -244,17 +251,24 @@ export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
           title: d.data().title || d.data().name || "Unnamed",
         })),
       );
+      setLoadingFamilies(false);
+    }, (error) => {
+      console.error("[BulkDownloadTdsDialog] Failed to load product families:", error);
+      setFamiliesLoadError("Unable to load families. Please retry.");
+      setLoadingFamilies(false);
     });
     return unsub;
-  }, [open]);
+  }, [open, familyLoadAttempt]);
 
   useEffect(() => {
     if (!open || selectedFamilyIds.length === 0) {
       setAllProducts([]);
       setLoadingProducts(false);
+      setProductsLoadError(null);
       return;
     }
     setLoadingProducts(true);
+    setProductsLoadError(null);
     const familyTitles = selectedFamilyIds
       .map((id) => families.find((f) => f.id === id)?.title)
       .filter(Boolean) as string[];
@@ -274,9 +288,13 @@ export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
         snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ProductItem),
       );
       setLoadingProducts(false);
+    }, (error) => {
+      console.error("[BulkDownloadTdsDialog] Failed to load products:", error);
+      setProductsLoadError("Unable to load products. Please retry.");
+      setLoadingProducts(false);
     });
     return unsub;
-  }, [open, selectedFamilyIds, families]);
+  }, [open, selectedFamilyIds, families, productLoadAttempt]);
 
   useEffect(() => {
     if (!open) {
@@ -555,7 +573,9 @@ export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
                         <Folder className="h-3.5 w-3.5 opacity-60 shrink-0" />
                         {selectedFamilyIds.length > 0
                           ? `${selectedFamilyIds.length} families selected`
-                          : "Select families…"}
+                          : loadingFamilies
+                            ? "Loading families…"
+                            : familiesLoadError || "Select families…"}
                       </span>
                       <ChevronDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
                     </Button>
@@ -574,7 +594,31 @@ export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
                         className="max-h-62.5 overflow-y-auto overflow-x-hidden"
                         onWheel={(e) => e.stopPropagation()}
                       >
-                        <CommandEmpty>No families found.</CommandEmpty>
+                        <CommandEmpty>
+                          {loadingFamilies ? (
+                            <span className="flex items-center justify-center gap-2">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Loading families…
+                            </span>
+                          ) : familiesLoadError ? (
+                            <span className="flex flex-col items-center gap-2 py-2">
+                              <span>{familiesLoadError}</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-xs"
+                                onClick={() =>
+                                  setFamilyLoadAttempt((attempt) => attempt + 1)
+                                }
+                              >
+                                Retry
+                              </Button>
+                            </span>
+                          ) : (
+                            "No families found."
+                          )}
+                        </CommandEmpty>
                         <CommandGroup>
                           {families.map((f) => (
                             <CommandItem
@@ -742,6 +786,24 @@ export function BulkDownloadTdsDialog({ open, onOpenChange }: Props) {
                 ) : loadingProducts ? (
                   <div className="flex items-center gap-2 px-3 py-2 border rounded-lg text-xs text-muted-foreground">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
+                  </div>
+                ) : productsLoadError ? (
+                  <div
+                    role="alert"
+                    className="flex items-center justify-between gap-3 px-3 py-2 border rounded-lg text-xs text-muted-foreground"
+                  >
+                    <span>{productsLoadError}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() =>
+                        setProductLoadAttempt((attempt) => attempt + 1)
+                      }
+                    >
+                      Retry
+                    </Button>
                   </div>
                 ) : (
                   <>

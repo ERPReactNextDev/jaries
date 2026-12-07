@@ -1044,6 +1044,14 @@ export default function AddNewProduct({
   const [availableCats, setAvailableCats] = useState<MasterItem[]>([]);
   const [availableBrands, setAvailableBrands] = useState<MasterItem[]>([]);
   const [availableApps, setAvailableApps] = useState<MasterItem[]>([]);
+  const [masterDataLoading, setMasterDataLoading] = useState({
+    families: true,
+    brands: true,
+    applications: true,
+  });
+  const [masterDataErrors, setMasterDataErrors] = useState<
+    Partial<Record<"families" | "brands" | "applications", string>>
+  >({});
   const [catOpen, setCatOpen] = useState(false);
   const pendingItemsRef = useRef<PendingItem[]>([]);
 
@@ -1205,6 +1213,16 @@ export default function AddNewProduct({
             isTemp: true,
           }));
         setAvailableCats([...db_items, ...pending]);
+        setMasterDataLoading((state) => ({ ...state, families: false }));
+        setMasterDataErrors((errors) => ({ ...errors, families: undefined }));
+      },
+      (error) => {
+        console.error("[AddNewProduct] Failed to load product families:", error);
+        setMasterDataLoading((state) => ({ ...state, families: false }));
+        setMasterDataErrors((errors) => ({
+          ...errors,
+          families: "Unable to load families.",
+        }));
       },
     );
     const unsubBrands = onSnapshot(
@@ -1217,6 +1235,16 @@ export default function AddNewProduct({
             websites: d.data().websites || [],
           })),
         );
+        setMasterDataLoading((state) => ({ ...state, brands: false }));
+        setMasterDataErrors((errors) => ({ ...errors, brands: undefined }));
+      },
+      (error) => {
+        console.error("[AddNewProduct] Failed to load brands:", error);
+        setMasterDataLoading((state) => ({ ...state, brands: false }));
+        setMasterDataErrors((errors) => ({
+          ...errors,
+          brands: "Unable to load brands.",
+        }));
       },
     );
     const unsubApps = onSnapshot(
@@ -1229,6 +1257,19 @@ export default function AddNewProduct({
             websites: d.data().websites || [],
           })),
         );
+        setMasterDataLoading((state) => ({ ...state, applications: false }));
+        setMasterDataErrors((errors) => ({
+          ...errors,
+          applications: undefined,
+        }));
+      },
+      (error) => {
+        console.error("[AddNewProduct] Failed to load applications:", error);
+        setMasterDataLoading((state) => ({ ...state, applications: false }));
+        setMasterDataErrors((errors) => ({
+          ...errors,
+          applications: "Unable to load applications.",
+        }));
       },
     );
     return () => {
@@ -3276,7 +3317,10 @@ export default function AddNewProduct({
                       className="w-full justify-between h-9 text-xs font-medium"
                     >
                       <span className="truncate text-left">
-                        {selectedCatName || "Select product family…"}
+                        {selectedCatName ||
+                          (masterDataLoading.families
+                            ? "Loading families…"
+                            : masterDataErrors.families || "Select product family…")}
                       </span>
                       <ChevronsUpDown className="ml-2 h-3.5 w-3.5 opacity-50" />
                     </Button>
@@ -3304,9 +3348,29 @@ export default function AddNewProduct({
                             </div>
                             Create new product family…
                           </CommandItem>
+                          {(masterDataLoading.families ||
+                            masterDataErrors.families) && (
+                            <CommandItem disabled className="text-xs">
+                              {masterDataLoading.families ? (
+                                <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+                              ) : null}
+                              {masterDataLoading.families
+                                ? "Loading families…"
+                                : masterDataErrors.families}
+                            </CommandItem>
+                          )}
                         </CommandGroup>
                         <CommandSeparator />
-                        <CommandEmpty>No family found.</CommandEmpty>
+                        <CommandEmpty>
+                          {masterDataLoading.families ? (
+                            <span className="flex items-center justify-center gap-2">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Loading families…
+                            </span>
+                          ) : (
+                            masterDataErrors.families || "No family found."
+                          )}
+                        </CommandEmpty>
                         <CommandGroup
                           heading={
                             productUsage.length > 0
@@ -3548,7 +3612,9 @@ export default function AddNewProduct({
                           ? (availableBrands.find(
                               (b) => b.id === selectedBrands[0],
                             )?.name ?? `${selectedBrands.length} selected`)
-                          : "Select brand…"}
+                          : masterDataLoading.brands
+                            ? "Loading brands…"
+                            : masterDataErrors.brands || "Select brand…"}
                       </span>
                       <ChevronsUpDown className="ml-2 h-3.5 w-3.5 opacity-50" />
                     </Button>
@@ -3563,7 +3629,16 @@ export default function AddNewProduct({
                         className="h-9 text-xs"
                       />
                       <CommandList>
-                        <CommandEmpty>No brand found.</CommandEmpty>
+                        <CommandEmpty>
+                          {masterDataLoading.brands ? (
+                            <span className="flex items-center justify-center gap-2">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Loading brands…
+                            </span>
+                          ) : (
+                            masterDataErrors.brands || "No brand found."
+                          )}
+                        </CommandEmpty>
                         <CommandGroup>
                           {selectedBrands.length > 0 && (
                             <CommandItem
@@ -3619,7 +3694,10 @@ export default function AddNewProduct({
                       <span className="truncate text-left">
                         {selectedApps.length
                           ? `${selectedApps.length} selected`
-                          : "Select applications…"}
+                          : masterDataLoading.applications
+                            ? "Loading applications…"
+                            : masterDataErrors.applications ||
+                              "Select applications…"}
                       </span>
                       <ChevronsUpDown className="ml-2 h-3.5 w-3.5 opacity-50" />
                     </Button>
@@ -3634,7 +3712,17 @@ export default function AddNewProduct({
                         className="h-9 text-xs"
                       />
                       <CommandList>
-                        <CommandEmpty>No application found.</CommandEmpty>
+                        <CommandEmpty>
+                          {masterDataLoading.applications ? (
+                            <span className="flex items-center justify-center gap-2">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              Loading applications…
+                            </span>
+                          ) : (
+                            masterDataErrors.applications ||
+                            "No application found."
+                          )}
+                        </CommandEmpty>
                         <CommandGroup>
                           {selectedApps.length > 0 && (
                             <CommandItem
